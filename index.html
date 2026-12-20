@@ -654,6 +654,16 @@ nav.toc a.active{background:linear-gradient(135deg,var(--teal2),var(--teal));
   section{scroll-margin-top:156px}
 }
 
+/* Auto-hiding nav: slides away while scrolling down so the content
+   gets the full view, slides back on scroll up (see script at the
+   end of the page). Language and theme toggles live inside the nav,
+   so they hide and return with it. */
+nav.toc{transform:translateY(0);
+  transition:transform .32s cubic-bezier(.22,.8,.32,1);will-change:transform}
+nav.toc.nav-hidden{transform:translateY(calc(-100% - 16px));pointer-events:none}
+@media(prefers-reduced-motion:reduce){nav.toc{transition:none}}
+@media print{nav.toc{transform:none}}
+
 .sec-num{background:linear-gradient(145deg,var(--teal2),var(--teal));
   box-shadow:0 8px 18px rgba(11,79,69,.35),inset 0 1px 0 rgba(255,255,255,.35)}
 .sec-ico{background:linear-gradient(145deg,var(--teal-soft),var(--surface2));
@@ -5685,6 +5695,102 @@ table.state-table th:first-child{width:34%}
         /* no sw.js on this host: the page still works online */
       });
     });
+  }
+})();
+</script>
+
+<script>
+/* Auto-hiding nav: scrolling down slides the sticky nav (with the
+   language and theme toggles inside it) out of the way; scrolling
+   up, reaching the top, or keyboard-focusing anything in the nav
+   brings it back. */
+(function(){
+  "use strict";
+  var nav = document.querySelector("nav.toc");
+  if(!nav) return;
+  var hero = document.querySelector("header.hero");
+  var fineHover = window.matchMedia &&
+    window.matchMedia("(hover:hover) and (pointer:fine)").matches;
+
+  /* The nav's natural position is right below the hero; it only
+     sticks (and only hides) once scrolled past that point. */
+  var naturalTop = 0;
+  function measure(){
+    naturalTop = hero ? hero.offsetTop + hero.offsetHeight : 0;
+  }
+  measure();
+  window.addEventListener("load", measure);
+  if(document.fonts && document.fonts.ready)
+    document.fonts.ready.then(measure).catch(function(){});
+  window.addEventListener("resize", function(){ measure(); show(); });
+
+  var lastY = window.scrollY || 0;
+  var accum = 0;          /* signed scroll distance since last turn */
+  var ticking = false;
+  var suppressUntil = 0;  /* keep visible during anchor jumps */
+
+  function show(){ nav.classList.remove("nav-hidden"); }
+  function hide(){ nav.classList.add("nav-hidden"); }
+
+  function keyboardFocusInside(){
+    var el = document.activeElement;
+    if(!el || !nav.contains(el)) return false;
+    try{ return el.matches(":focus-visible"); }catch(e){ return true; }
+  }
+
+  function update(){
+    ticking = false;
+    var y = window.scrollY || 0;
+    var delta = y - lastY;
+    lastY = y;
+
+    /* At/above the nav's natural spot, during an anchor jump, or
+       while tabbing through it: always visible. */
+    if(y <= naturalTop + 2 || Date.now() < suppressUntil ||
+       keyboardFocusInside()){
+      accum = 0;
+      show();
+      return;
+    }
+    if(!delta) return;
+    /* Restart the count whenever the scroll direction turns, so a
+       small wiggle never toggles the nav. */
+    if((delta > 0) !== (accum > 0)) accum = delta;
+    else accum += delta;
+
+    if(accum > 10){
+      if(!(fineHover && nav.matches(":hover"))) hide();
+    }else if(accum < -10){
+      show();
+    }
+  }
+
+  window.addEventListener("scroll", function(){
+    if(!ticking){
+      ticking = true;
+      window.requestAnimationFrame(update);
+    }
+  }, {passive:true});
+
+  /* Keyboard focus landing in the nav (e.g. tabbing to a hidden
+     link or toggle) brings it back into view. */
+  nav.addEventListener("focusin", show);
+
+  /* Tapping a section link smooth-scrolls down; keep the nav in
+     place until the jump settles instead of hiding mid-flight. */
+  nav.addEventListener("click", function(e){
+    var a = e.target.closest ? e.target.closest('a[href^="#"]') : null;
+    if(!a) return;
+    show();
+    accum = 0;
+    suppressUntil = Date.now() + 1200;
+  });
+  if("onscrollend" in window){
+    window.addEventListener("scrollend", function(){
+      suppressUntil = 0;
+      accum = 0;
+      lastY = window.scrollY || 0;
+    }, {passive:true});
   }
 })();
 </script>
